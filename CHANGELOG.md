@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.1 - 2026-12-05
 
 - Added: `Model`, an `openresponses.Streamer` that runs the user's
   installed `claude` CLI as the model. The request's tools are offered
