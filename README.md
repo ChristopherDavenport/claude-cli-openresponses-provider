@@ -1,0 +1,116 @@
+# claude-cli-openresponses-provider
+
+An [Open Responses](https://github.com/ChristopherDavenport/openresponses)
+model that is the user's own Claude Code. `claudecli.Model` is an
+`openresponses.Streamer` that runs the installed `claude` command as a
+child process and speaks its stream-json interface, so an agent loop
+built on [agentturn](https://github.com/ChristopherDavenport/agentturn)
+can use it like any other provider.
+
+**Experimental.** It rests on behaviour of the `claude` command that is
+partly undocumented, and on terms and billing that Anthropic can change.
+Read [Terms](#terms) before you use it or ship it.
+
+This project is not affiliated with, endorsed by or supported by
+Anthropic.
+
+## What it does
+
+- **The loop keeps its tools.** The CLI is started with none of its
+  built-in tools and one MCP server, a loopback bridge inside this
+  process, that offers the request's tools. When the model calls one,
+  the bridge holds the call, the response ends with the function call,
+  the loop runs the tool under its own policy, and the next request's
+  output releases the held call.
+- **The loop keeps its record.** Each response carries what the model
+  said and called, as with any provider. The CLI also keeps the model's
+  context in a session of its own; the provider continues that session
+  when the request does, cuts it at a fork, and writes the history as a
+  CLI session file when nothing continues it (compaction, an edit, a
+  session begun under another provider).
+- **Compaction is the loop's.** The CLI's own is turned off.
+- **A setting works or is refused by name.** Model, effort, thinking,
+  instructions, output limit and JSON schema are applied; temperature,
+  `tool_choice` other than auto and hosted tools return
+  `claudecli_unsupported`.
+
+## Use
+
+```go
+m, err := claudecli.New(claudecli.Options{})
+if err != nil {
+	return err
+}
+defer m.Close()
+// m is an openresponses.Streamer; give it to the loop as the model.
+```
+
+The user installs Claude Code and signs in to it themselves (`claude`,
+then `/login`, or `claude auth login`). `Close` stops the CLI processes;
+call it on every way the host ends.
+
+## Terms
+
+How this module is built, and why:
+
+- **It runs Claude Code as Anthropic publishes it.** The `claude`
+  binary is the one the user installed. The module does not bundle,
+  patch or wrap a modified copy.
+- **It never touches a credential.** It does not read, store, copy or
+  send the user's login, token or key, and it offers no sign-in of its
+  own. Every request to Anthropic is made by Claude Code.
+- **It restricts no way of signing in.** Whatever the user's Claude
+  Code would use from a shell (a Claude account, an API key, Amazon
+  Bedrock, Google Cloud, Microsoft Foundry) is what it uses here. The
+  CLI's sign-in variables pass through to it untouched. One gap: the
+  CLI is started without the user's settings files, so that the model
+  gets the host's tools and instructions alone, and a sign-in helper
+  configured only there (`apiKeyHelper`) is not used.
+- **One user, their own account.** There is no account switching or
+  pooling, and nothing is done on behalf of another person.
+
+Anthropic's rules are theirs to state and to change. Read
+[Claude Code: legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)
+and the terms that apply to your account. Two points from those pages
+matter to a host that ships this:
+
+- Anthropic says it does not allow third-party developers to offer
+  claude.ai login or rate limits for their products unless previously
+  approved. This module offers no login; whether a product that makes
+  use of a user's signed-in Claude Code falls under that sentence is
+  Anthropic's call, not this project's. Ask Anthropic if you need a
+  definite answer.
+- Plan usage limits assume ordinary, individual use. Usage through this
+  module counts against the signed-in account like any other use of
+  `claude -p`, and Anthropic has said that may be billed differently in
+  future.
+
+Say that your product "runs Claude Code"; do not use the Claude Code or
+Anthropic names as your product's or feature's name.
+
+## What to know
+
+- **The CLI adds context of its own.** About 900 tokens the host does
+  not write reach the model: an identity line, an environment block
+  naming the provider's private working directory, and a reminder that
+  can include the account's email address.
+- **Files.** State is kept under `Options.Dir` (a directory under the
+  user's cache directory by default). The CLI files its sessions under
+  `~/.claude/projects/`; both are pruned after seven days.
+- **A CLI update can break it.** The cut (`--resume-session-at`), the
+  control requests, the session file's rows and some environment
+  variables are undocumented. Each has a fallback, and the provider
+  refuses to answer if the CLI offers the model a tool that is not the
+  request's.
+- **Tested against** `claude` 2.1.337. `docs/probe` holds the scripts
+  that found the behaviour above; rerun them against a new CLI version.
+
+## Development
+
+```sh
+make check    # gofmt, tidy, vet, staticcheck, govulncheck, race tests
+```
+
+The tests use a fake CLI and make no request. `live_test.go` drives the
+real `claude` and spends the signed-in account's usage; it runs only
+when `CLAUDECLI_LIVE` names a scratch directory.
