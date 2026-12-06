@@ -716,6 +716,16 @@ func fakeCLI() {
 		}
 		return ""
 	}
+	if slices.Contains(args, "auth") {
+		// claude auth status --json: the report, with the members a
+		// real one has that this package must not read.
+		if os.Getenv("FAKE_SIGNED_OUT") != "" {
+			fmt.Println(`{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}`)
+			os.Exit(1)
+		}
+		fmt.Println(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"someone@example.com","orgName":"An Org","subscriptionType":"max"}`)
+		os.Exit(0)
+	}
 	if slices.Contains(args, "--version") {
 		fmt.Println("9.9.9 (fake)")
 		return
@@ -1512,5 +1522,52 @@ func TestDescribe(t *testing.T) {
 	// A model the CLI does not list has its window alone.
 	if info, err := m.Describe(context.Background(), "claude-something"); err != nil || info.Listed || info.ContextWindow != 123000 {
 		t.Errorf("an unlisted model: %+v, %v", info, err)
+	}
+}
+
+// The CLI's own report of its login, without what names the account.
+func TestLogin(t *testing.T) {
+	m, _ := newModel(t)
+	got, err := m.Login(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Login{SignedIn: true, Method: "claude.ai", Provider: "firstParty", Plan: "max"}); got != want {
+		t.Errorf("login = %+v, want %+v", got, want)
+	}
+	if got.String() != "Claude account, max plan" {
+		t.Errorf("String = %q", got.String())
+	}
+	out, _ := newModel(t, "FAKE_SIGNED_OUT=1")
+	got, err = out.Login(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SignedIn || got.String() != "not signed in" {
+		t.Errorf("signed out: login = %+v (%s)", got, got)
+	}
+}
+
+// What the CLI says with no login (2.1.337): an error result with no
+// status. It is the user's to fix, so it is not a server error a loop
+// retries, and it names the way to sign in.
+func TestNotLoggedInIsALoginError(t *testing.T) {
+	err := resultError(&line{Type: "result", Subtype: "success", IsError: true, Result: "Not logged in · Please run /login", TerminalReason: "api_error"}, nil)
+	var oe *openresponses.Error
+	if !errors.As(err, &oe) || oe.Type != openresponses.ErrorTypeInvalidRequest || oe.Code != "claudecli_login" || !strings.Contains(oe.Message, "claude auth login") {
+		t.Errorf("err = %v, want claudecli_login naming claude auth login", err)
+	}
+}
+
+// The CLI files sessions under its config directory, which the
+// environment can move.
+func TestSessionsDirFollowsConfigDir(t *testing.T) {
+	dir := t.TempDir()
+	m, err := New(Options{Command: []string{os.Args[0]}, Dir: dir, Environ: func() []string { return []string{"CLAUDE_CONFIG_DIR=/elsewhere"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join("/elsewhere", "projects", slug(filepath.Join(dir, "cwd"))); m.o.SessionsDir != want {
+		t.Errorf("SessionsDir = %q, want %q", m.o.SessionsDir, want)
 	}
 }
