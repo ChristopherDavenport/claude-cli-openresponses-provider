@@ -5,6 +5,11 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Dependencies: agentsession v0.0.38 to v0.0.42 and agenttool v0.0.30
+  to v0.0.31, both indirect. No entry changes from the bump alone.
+
 ## v0.0.2 - 2026-12-05
 
 - Added: `Model.Login`, which asks the CLI how it is signed in

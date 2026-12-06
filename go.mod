@@ -10,8 +10,8 @@ require (
 )
 
 require (
-	github.com/ChristopherDavenport/agentsession v0.0.38 // indirect
-	github.com/ChristopherDavenport/agenttool v0.0.30 // indirect
+	github.com/ChristopherDavenport/agentsession v0.0.42 // indirect
+	github.com/ChristopherDavenport/agenttool v0.0.31 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
