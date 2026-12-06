@@ -46,8 +46,12 @@ defer m.Close()
 ```
 
 The user installs Claude Code and signs in to it themselves (`claude`,
-then `/login`, or `claude auth login`). `Close` stops the CLI processes;
-call it on every way the host ends.
+then `/login`, or `claude auth login`). This module cannot sign anyone
+in and does not try: `Model.Login` reports what the CLI says of its own
+login, so a host can show which account the usage goes to, and a turn
+on a CLI with no login fails as `claudecli_login` with the command to
+run. `Close` stops the CLI processes; call it on every way the host
+ends.
 
 ## Terms
 

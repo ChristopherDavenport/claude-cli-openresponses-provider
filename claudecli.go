@@ -84,8 +84,9 @@ type Options struct {
 	// directory under the user's cache directory.
 	Dir string
 	// SessionsDir is where the CLI keeps the sessions of the working
-	// directory Dir/cwd; empty is ~/.claude/projects/<the directory's
-	// slug>, where it does.
+	// directory Dir/cwd; empty is projects/<the directory's slug>
+	// under the CLI's config directory (CLAUDE_CONFIG_DIR in the
+	// environment, else ~/.claude), where it does.
 	SessionsDir string
 	// Keep is how long a session file, a state file or a process's
 	// files are kept after they were last written; zero is seven days.
@@ -156,11 +157,22 @@ func New(o Options) (*Model, error) {
 		o.MaxProcesses = 6
 	}
 	if o.SessionsDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, fmt.Errorf("claudecli: %w", err)
+		// Where the CLI files a working directory's sessions: under
+		// its config directory, which CLAUDE_CONFIG_DIR moves.
+		config := ""
+		for _, kv := range childEnv(o) {
+			if v, ok := strings.CutPrefix(kv, "CLAUDE_CONFIG_DIR="); ok {
+				config = v
+			}
 		}
-		o.SessionsDir = filepath.Join(home, ".claude", "projects", slug(filepath.Join(o.Dir, "cwd")))
+		if config == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, fmt.Errorf("claudecli: %w", err)
+			}
+			config = filepath.Join(home, ".claude")
+		}
+		o.SessionsDir = filepath.Join(config, "projects", slug(filepath.Join(o.Dir, "cwd")))
 	}
 	if o.Keep <= 0 {
 		o.Keep = 7 * 24 * time.Hour
@@ -1668,8 +1680,13 @@ func resultError(l *line, limit *rateLimit) error {
 			return openresponses.ContextLengthExceeded(msg)
 		}
 		return openresponses.InvalidRequest("claudecli_"+l.Subtype, msg, "")
-	case status == 401, status == 403:
-		return openresponses.NewError(openresponses.ErrorTypeInvalidRequest, "claudecli_login", msg+"; run `claude` and log in")
+	case status == 401, status == 403,
+		strings.Contains(low, "not logged in"), strings.Contains(low, "please run /login"), strings.Contains(low, "authentication_failed"):
+		// A login the provider refused, or none at all. With no login
+		// the CLI's result is "Not logged in · Please run /login", an
+		// error with no status; /login is the CLI's own command, so
+		// the way in from here is named beside it.
+		return openresponses.NewError(openresponses.ErrorTypeInvalidRequest, "claudecli_login", msg+"; sign in with `claude auth login` (or /login inside `claude`), then run this again")
 	}
 	return openresponses.ServerError("claudecli_"+l.Subtype, msg)
 }

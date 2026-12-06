@@ -5,6 +5,20 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Added: `Model.Login`, which asks the CLI how it is signed in
+  (`claude auth status`) without a request to a model: signed in or
+  not, by what, served by whom and on which plan. It reads nothing
+  that names the account.
+- Fixed: a CLI with no login ended a turn as a server error, which a
+  loop retries. It is now `claudecli_login`, an error the user fixes,
+  and it names `claude auth login`.
+- Fixed: with `CLAUDE_CONFIG_DIR` set, the CLI's session files were
+  looked for under `~/.claude`, so the check of the tools the CLI sent
+  was skipped and a resume, a fork or a written history did not find
+  its file.
+
 ## v0.0.1 - 2026-12-05
 
 - Added: `Model`, an `openresponses.Streamer` that runs the user's
