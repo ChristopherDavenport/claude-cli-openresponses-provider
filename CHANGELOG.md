@@ -7,8 +7,8 @@ versions may break the API.
 
 ## Unreleased
 
-- Dependencies: agentsession v0.0.38 to v0.0.42 and agenttool v0.0.30
-  to v0.0.31, both indirect. No entry changes from the bump alone.
+- Dependencies: agentsession v0.0.38 to v0.0.43 and agenttool v0.0.30
+  to v0.0.32, both indirect. No entry changes from the bump alone.
 
 ## v0.0.2 - 2026-12-05
 
