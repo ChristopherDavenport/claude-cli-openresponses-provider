@@ -936,13 +936,16 @@ func fakeCLI() {
 			"cache_creation": map[string]any{"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 20},
 		}}})
 		blocks()
+		// The row of the session file the message is. It comes before
+		// the events that end the message, as it does from the real
+		// CLI (testdata/think-tool.jsonl): a turn that ends at
+		// message_stop has its row by then.
+		emit(map[string]any{"type": "assistant", "uuid": fmt.Sprintf("row-%d", turnN), "session_id": sessionID})
 		event(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}, "usage": map[string]any{
 			"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30, "output_tokens": 7,
 			"output_tokens_details": map[string]any{"thinking_tokens": 5},
 		}})
 		event(map[string]any{"type": "message_stop"})
-		// The row of the session file the message is.
-		emit(map[string]any{"type": "assistant", "uuid": fmt.Sprintf("row-%d", turnN), "session_id": sessionID})
 	}
 	idx := 0
 	textBlock := func(parts ...string) {
