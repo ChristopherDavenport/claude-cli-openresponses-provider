@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.3 - 2026-12-05
 
 - Dependencies: agentsession v0.0.38 to v0.0.43 and agenttool v0.0.30
   to v0.0.32, both indirect. No entry changes from the bump alone.
