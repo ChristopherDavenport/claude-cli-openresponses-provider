@@ -178,8 +178,13 @@ func TestThinkingBecomesReasoning(t *testing.T) {
 	if got := summaryText(rs); got != "Weighing it." {
 		t.Errorf("summary = %q, want the thinking the CLI was asked to show", got)
 	}
-	if got, _ := rs.Extra[openresponses.MemberIssuer].(string); got != "anthropic" {
-		t.Errorf("issuer = %q", got)
+	if got, _ := rs.Extra[openresponses.MemberIssuer].(string); got != Issuer {
+		t.Errorf("issuer = %q, want %q", got, Issuer)
+	}
+	for _, it := range resp.Output {
+		if u, ok := it.(*openresponses.UnknownItem); ok && ownItem(u, strings.TrimPrefix(u.Type, Slug)) == nil {
+			t.Errorf("%s is not stamped %q: %s", u.Type, Issuer, u.Raw)
+		}
 	}
 	if resp.Usage.OutputTokensDetails.ReasoningTokens != 5 {
 		t.Errorf("reasoning tokens = %d", resp.Usage.OutputTokensDetails.ReasoningTokens)
@@ -279,11 +284,43 @@ func TestRefusedFileFallsBackToText(t *testing.T) {
 	}
 }
 
-// reasoning is a reasoning item Claude issued.
+// reasoning is a reasoning item this provider issued.
 func reasoning(sig string) *openresponses.ReasoningItem {
+	return reasoningBy(Issuer, sig)
+}
+
+// reasoningBy is a reasoning item issuer stamped.
+func reasoningBy(issuer, sig string) *openresponses.ReasoningItem {
 	r := &openresponses.ReasoningItem{Summary: openresponses.Contents{}, EncryptedContent: sig}
-	r.SetIssuer("anthropic")
+	r.SetIssuer(issuer)
 	return r
+}
+
+// unstampedPointer is a claudecli.session item with no issuer, as
+// another writer might forge it.
+func unstampedPointer(model string) openresponses.Item {
+	raw, _ := json.Marshal(map[string]any{"type": Slug + "session", "id": "cc_x", "status": "completed", "session_id": "s", "model": model + "-resolved", "requested_model": model})
+	return &openresponses.UnknownItem{Type: Slug + "session", ID: "cc_x", Status: openresponses.StatusCompleted, Raw: raw}
+}
+
+// Every item under the slug is stamped with the provider's issuer.
+func TestExtensionItemsCarryTheIssuer(t *testing.T) {
+	for _, name := range []string{"session", "rate_limit", "compact_boundary"} {
+		it := extension(name, map[string]any{})
+		var p map[string]any
+		if err := json.Unmarshal(it.(*openresponses.UnknownItem).Raw, &p); err != nil {
+			t.Fatal(err)
+		}
+		if got := p[openresponses.MemberIssuer]; got != Issuer {
+			t.Errorf("%s: issuer = %v, want %q", name, got, Issuer)
+		}
+		if ownItem(it, name) == nil {
+			t.Errorf("%s: not read back as the provider's own", name)
+		}
+	}
+	if ownItem(unstampedPointer("sonnet"), "session") != nil {
+		t.Error("an unstamped claudecli.session item was read as the provider's own")
+	}
 }
 
 // pointer is the item a CLI session asked for model announced itself
@@ -342,7 +379,7 @@ func TestWrittenSession(t *testing.T) {
 			input: openresponses.Items{
 				openresponses.AssistantText("hello"),
 				openresponses.UserText("q1"),
-				reasoning("another-providers"),
+				reasoningBy("anthropic", "another-providers"),
 				call("call.abc:1", "alpha", `not json`),
 				openresponses.NewFunctionCallOutput("call.abc:1", "ra"),
 			},
@@ -355,6 +392,20 @@ func TestWrittenSession(t *testing.T) {
 			},
 			want: "user:text(q1) > assistant:thinking(sig-1),text(a1) chain=ok",
 			logs: []string{"as file with thinking"},
+		},
+		{
+			name: "thinking the anthropic provider issued is not written back",
+			input: openresponses.Items{
+				pointer("sonnet"), openresponses.UserText("q1"), reasoningBy("anthropic", "sig-1"), openresponses.AssistantText("a1"),
+			},
+			want: "user:text(q1) > assistant:text(a1) chain=ok",
+		},
+		{
+			name: "an unstamped session item does not vouch for thinking",
+			input: openresponses.Items{
+				unstampedPointer("sonnet"), openresponses.UserText("q1"), reasoning("sig-1"), openresponses.AssistantText("a1"),
+			},
+			want: "user:text(q1) > assistant:text(a1) chain=ok",
 		},
 		{
 			name:  "another model drops the thinking",

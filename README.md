@@ -28,6 +28,15 @@ Anthropic.
   when the request does, cuts it at a fork, and writes the history as a
   CLI session file when nothing continues it (compaction, an edit, a
   session begun under another provider).
+- **Its own records are stamped `claudecli`.** Every `claudecli.*` item
+  (`session`, `rate_limit`, `compact_boundary`) and every reasoning item
+  carries `openresponses-experimental.issuer: "claudecli"`
+  (`claudecli.Issuer`). A thinking signature belongs to the CLI's own
+  session and login, so only this provider replays it; another
+  provider's adapter leaves it out. Reading back, the provider trusts
+  only records stamped `claudecli`: thinking stamped by another issuer
+  (the `anthropic` provider's too) and unstamped `claudecli.*` items are
+  ignored.
 - **Compaction is the loop's.** The CLI's own is turned off.
 - **A setting works or is refused by name.** Model, effort, thinking,
   instructions, output limit and JSON schema are applied; temperature,
