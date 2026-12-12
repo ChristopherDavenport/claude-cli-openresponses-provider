@@ -71,6 +71,33 @@ import (
 // CLI reported that the loop must not act on.
 const Slug = "claudecli."
 
+// Issuer names this provider in the openresponses.MemberIssuer member
+// of its own records: every item under Slug and every reasoning item it
+// emits. A thinking signature belongs to the CLI's own session and
+// login, so only this provider can replay it; another provider's
+// adapter leaves records stamped Issuer out of its requests. Reading
+// back, this provider trusts only records stamped Issuer: an unstamped
+// item under Slug, or reasoning stamped by another issuer, is ignored.
+const Issuer = "claudecli"
+
+// ownItem is it as one of this provider's items named Slug+name,
+// stamped Issuer; nil for anything else.
+func ownItem(it openresponses.Item, name string) *openresponses.UnknownItem {
+	u, ok := it.(*openresponses.UnknownItem)
+	if !ok || u.Type != Slug+name {
+		return nil
+	}
+	var p map[string]json.RawMessage
+	if json.Unmarshal(u.Raw, &p) != nil {
+		return nil
+	}
+	var issuer string
+	if json.Unmarshal(p[openresponses.MemberIssuer], &issuer) != nil || issuer != Issuer {
+		return nil
+	}
+	return u
+}
+
 // Options configures a Model.
 type Options struct {
 	// Command is the CLI and any leading arguments; empty is "claude"
@@ -732,7 +759,7 @@ func (m *Model) relaunch(c *conv, req openresponses.Request, want settings) erro
 func (m *Model) resumable(key string, req openresponses.Request, instr string, items []sigItem) (*state, []sigItem) {
 	var ids []string
 	for _, it := range req.Input {
-		if u, ok := it.(*openresponses.UnknownItem); ok && u.Type == Slug+"session" {
+		if u := ownItem(it, "session"); u != nil {
 			var p struct {
 				SessionID string `json:"session_id"`
 			}
@@ -903,7 +930,7 @@ func unfinished(out string) bool {
 // pointed reports whether in holds a claudecli.session item for id.
 func pointed(in openresponses.Items, id string) bool {
 	for _, it := range in {
-		if u, ok := it.(*openresponses.UnknownItem); ok && u.Type == Slug+"session" && strings.Contains(string(u.Raw), `"`+id+`"`) {
+		if u := ownItem(it, "session"); u != nil && strings.Contains(string(u.Raw), `"`+id+`"`) {
 			return true
 		}
 	}
@@ -1468,7 +1495,7 @@ func (t *turnState) event(e *streamEvent) (bool, error) {
 		case "thinking":
 			t.sig.Reset()
 			if t.rs, err = t.em.Reasoning(); err == nil {
-				t.rs.Item().SetIssuer("anthropic")
+				t.rs.Item().SetIssuer(Issuer)
 			}
 		case "tool_use":
 			if e.ContentBlock.Name == structuredTool && t.c.set.schema != "" {
@@ -1691,10 +1718,11 @@ func resultError(l *line, limit *rateLimit) error {
 	return openresponses.ServerError("claudecli_"+l.Subtype, msg)
 }
 
-// extension is an item under this provider's slug.
+// extension is an item under this provider's slug, stamped Issuer.
 func extension(name string, members map[string]any) openresponses.Item {
 	typ := Slug + name
 	members["type"] = typ
+	members[openresponses.MemberIssuer] = Issuer
 	members["id"] = openresponses.NewID("cc")
 	members["status"] = "completed"
 	raw, err := json.Marshal(members)

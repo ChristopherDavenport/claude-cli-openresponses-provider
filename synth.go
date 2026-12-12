@@ -197,16 +197,18 @@ func resultBlocks(out openresponses.FunctionCallOutputData) any {
 // as thinking blocks for a request to model: those Claude issued, with
 // a signature, under a CLI session that was asked for the same model.
 // The session is the one the nearest claudecli.session item before the
-// reasoning names. A signature is only good for the model that made it,
-// so reasoning from another model, another provider's adapter or an
-// unknown source is never written.
+// reasoning names. Only reasoning and session items stamped Issuer
+// count: a signature belongs to the CLI's own session and login, and is
+// only good for the model that made it, so reasoning from another
+// model, another provider (even the anthropic one) or an unknown source
+// is never written.
 func thinkable(items openresponses.Items, model string) map[int]bool {
 	out := map[int]bool{}
 	same := false
 	for i, it := range items {
 		switch v := it.(type) {
 		case *openresponses.UnknownItem:
-			if v.Type != Slug+"session" {
+			if ownItem(v, "session") == nil {
 				continue
 			}
 			var p struct {
@@ -216,7 +218,7 @@ func thinkable(items openresponses.Items, model string) map[int]bool {
 			same = json.Unmarshal(v.Raw, &p) == nil && model != "" && (p.Requested == model || p.Model == model)
 		case *openresponses.ReasoningItem:
 			issuer, _ := v.Extra[openresponses.MemberIssuer].(string)
-			if same && issuer == "anthropic" && v.EncryptedContent != "" {
+			if same && issuer == Issuer && v.EncryptedContent != "" {
 				out[i] = true
 			}
 		}
@@ -236,8 +238,8 @@ func slug(dir string) string {
 func resolvedIn(items openresponses.Items, model string) string {
 	out := ""
 	for _, it := range items {
-		u, ok := it.(*openresponses.UnknownItem)
-		if !ok || u.Type != Slug+"session" {
+		u := ownItem(it, "session")
+		if u == nil {
 			continue
 		}
 		var p struct {

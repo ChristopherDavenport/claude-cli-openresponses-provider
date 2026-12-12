@@ -5,6 +5,18 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Behaviour change: reasoning is stamped with issuer `claudecli`
+  (the new `claudecli.Issuer`), not `anthropic`, and every
+  `claudecli.*` transcript item (`session`, `rate_limit`,
+  `compact_boundary`) carries `openresponses-experimental.issuer:
+  "claudecli"`. Reading back, only thinking and `claudecli.session`
+  items stamped `claudecli` are used; records written by earlier
+  versions are not (their thinking is dropped from a rebuilt CLI
+  session, and their session items no longer point at a session to
+  resume).
+
 ## v0.0.3 - 2026-12-05
 
 - Dependencies: agentsession v0.0.38 to v0.0.43 and agenttool v0.0.30
