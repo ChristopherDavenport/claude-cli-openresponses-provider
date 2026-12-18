@@ -477,6 +477,36 @@ func (c *conv) close() {
 	c.dead = true
 }
 
+// refuseUncovered refuses an item of a namespaced extension type (an
+// UnknownItem whose type holds a colon, such as agenttool:event) that
+// is still in the presented input: no offer or presentation covered it,
+// so the model would never see it. Presentation leaves an uncovered
+// item in place as the same pointer, so the item is found in the
+// presented input by identity and named by its position in original,
+// the caller's input. Records of other providers ("openai.", ...) and
+// this provider's own are not this rule's.
+func refuseUncovered(original, presented openresponses.Items) error {
+	var kept map[openresponses.Item]bool
+	for i, it := range original {
+		u, ok := it.(*openresponses.UnknownItem)
+		if !ok || u == nil || !strings.Contains(u.Type, ":") {
+			continue
+		}
+		if kept == nil {
+			kept = make(map[openresponses.Item]bool, len(presented))
+			for _, p := range presented {
+				kept[p] = true
+			}
+		}
+		if kept[it] {
+			param := fmt.Sprintf("input[%d].type", i)
+			return openresponses.InvalidRequest("claudecli_unsupported",
+				fmt.Sprintf("claudecli: %s %q is an extension item that no offer or presentation covers: the claude CLI takes only messages, calls and outputs, so it needs an %s or a %s that replaces it with a message", param, u.Type, openresponses.MemberOffers, openresponses.MemberPresentations), param)
+		}
+	}
+	return nil
+}
+
 // CreateStream answers req from the CLI session that matches it,
 // starting one if none does.
 func (m *Model) CreateStream(ctx context.Context, req openresponses.Request, sink openresponses.EventSink) error {
@@ -485,8 +515,12 @@ func (m *Model) CreateStream(ctx context.Context, req openresponses.Request, sin
 	// openresponses). Everything below sees the presented input; the
 	// presentations made go on the response. A malformed offers or
 	// presentations member is refused here, before any process starts.
+	original := req.Input
 	req, made, err := openresponses.Present(req, Issuer)
 	if err != nil {
+		return err
+	}
+	if err := refuseUncovered(original, req.Input); err != nil {
 		return err
 	}
 	want, err := settingsOf(req)

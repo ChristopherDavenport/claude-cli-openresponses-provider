@@ -256,3 +256,48 @@ func TestLateOutputWhileAnotherCallPends(t *testing.T) {
 		t.Errorf("logs = %v", *logs)
 	}
 }
+
+// An extension item of a namespaced type (agenttool:event) is replaced
+// by an offer or a presentation, or refused: the CLI cannot take it.
+func extItem() *openresponses.UnknownItem {
+	return &openresponses.UnknownItem{Type: "agenttool:event", ID: "ev1", Status: openresponses.StatusCompleted, Raw: []byte(`{"type":"agenttool:event","id":"ev1","name":"x"}`)}
+}
+
+func TestUncoveredExtensionItemIsRefused(t *testing.T) {
+	m, _ := newModel(t)
+	_, err := openresponses.CollectStream(context.Background(), m, request(openresponses.UserText("say hi"), extItem(), openresponses.UserText("say hi")))
+	if err == nil || !strings.Contains(err.Error(), "input[1].type") || !strings.Contains(err.Error(), "agenttool:event") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(m.convs) != 0 {
+		t.Errorf("a process was started")
+	}
+}
+
+func TestCoveredExtensionItemIsPresented(t *testing.T) {
+	m, _ := newModel(t)
+	req := openresponses.WithOffers(request(extItem(), openresponses.UserText("echo")), []openresponses.Presentation{{Of: []int{0}, Items: openresponses.Items{openresponses.UserText("event happened")}}})
+	resp, next := ask(t, m, req)
+	if got := text(resp); got != "event happened"+"echo" {
+		t.Fatalf("text = %q", got)
+	}
+	ps := presentations(t, resp)
+	if len(ps) != 1 || ps[0].By != Issuer || !slices.Equal(ps[0].Of, []int{0}) {
+		t.Fatalf("presentations = %#v", ps)
+	}
+	// Handed back: the same text, nothing reported.
+	req = openresponses.WithPresentations(request(append(next, openresponses.UserText("say hi"))...), ps)
+	resp, _ = ask(t, m, req)
+	if got := text(resp); got != "hi" || len(presentations(t, resp)) != 0 {
+		t.Errorf("text = %q, presentations = %#v", got, presentations(t, resp))
+	}
+}
+
+func TestForeignRecordIsStillLeftOut(t *testing.T) {
+	m, _ := newModel(t)
+	foreign := &openresponses.UnknownItem{Type: "openai.web_search_call", ID: "w1", Status: openresponses.StatusCompleted, Raw: []byte(`{"type":"openai.web_search_call","id":"w1","openresponses-experimental.issuer":"openai"}`)}
+	resp, _ := ask(t, m, request(foreign, openresponses.UserText("say hi")))
+	if got := text(resp); got != "hi" {
+		t.Errorf("text = %q", got)
+	}
+}
