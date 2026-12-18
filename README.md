@@ -37,6 +37,13 @@ Anthropic.
   only records stamped `claudecli`: thinking stamped by another issuer
   (the `anthropic` provider's too) and unstamped `claudecli.*` items are
   ignored.
+- **A failed call keeps its flag.** A `function_call_output` marked
+  `openresponses-experimental.is_error` is answered as an MCP tool
+  result with `isError` set, and the CLI gives it to the model as a
+  tool result with `is_error` (seen on CLI 2.1.346 with
+  `docs/probe/iserror.py`; the text is passed on unchanged). A session
+  file written from a record carries the same flag. An unmarked output
+  carries none, whatever its text says.
 - **A late output is sent as a user message.** A tool call's output
   can come in two parts: one in the call's turn (marked
   `openresponses-experimental.interim`) and the result later, a second

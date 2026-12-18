@@ -145,6 +145,24 @@ func TestToolCallHeldAndReleased(t *testing.T) {
 	}
 }
 
+// An output marked as an error is an MCP result with isError set, and
+// one that is not marked is a result without it.
+func TestAnErrorOutputIsAnMCPErrorResult(t *testing.T) {
+	m, _ := newModel(t)
+	resp, input := ask(t, m, request(openresponses.UserText("call2")))
+	calls := resp.FunctionCalls()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	input = append(input,
+		openresponses.MarkError(openresponses.NewFunctionCallOutput(calls[0].CallID, "no such file")),
+		openresponses.NewFunctionCallOutput(calls[1].CallID, "rb"))
+	resp, _ = ask(t, m, request(input...))
+	if got := text(resp); got != "got: no such file (isError) | rb" {
+		t.Errorf("text = %q", got)
+	}
+}
+
 // The CLI sends the second of two parallel calls only when the first is
 // answered, so both must come from the stream and the second's output
 // is supplied before its call arrives.
@@ -351,6 +369,16 @@ func TestWrittenSession(t *testing.T) {
 				openresponses.AssistantText("done"),
 			},
 			want: "user:text(q1) > assistant:text(looking),tool_use(mcp__tools__alpha toolu_1),tool_use(mcp__tools__beta toolu_2) > user:tool_result(toolu_2),tool_result(toolu_1) > assistant:text(done) chain=ok",
+		},
+		{
+			// An output marked as an error keeps the mark.
+			name: "a failed call",
+			input: openresponses.Items{
+				openresponses.UserText("q1"),
+				call("toolu_1", "alpha", `{}`), call("toolu_2", "beta", `{}`),
+				openresponses.MarkError(openresponses.NewFunctionCallOutput("toolu_1", "no such file")), openresponses.NewFunctionCallOutput("toolu_2", "rb"),
+			},
+			want: "user:text(q1) > assistant:tool_use(mcp__tools__alpha toolu_1),tool_use(mcp__tools__beta toolu_2) > user:tool_result(toolu_1 is_error),tool_result(toolu_2) chain=ok",
 		},
 		{
 			// A fold: the summary, the person's own messages, then the
@@ -847,7 +875,11 @@ func fakeCLI() {
 					case "tool_use":
 						blocks = append(blocks, fmt.Sprintf("tool_use(%v %v)", blk["name"], blk["id"]))
 					case "tool_result":
-						blocks = append(blocks, fmt.Sprintf("tool_result(%v)", blk["tool_use_id"]))
+						mark := ""
+						if blk["is_error"] == true {
+							mark = " is_error"
+						}
+						blocks = append(blocks, fmt.Sprintf("tool_result(%v%s)", blk["tool_use_id"], mark))
 					case "thinking":
 						blocks = append(blocks, fmt.Sprintf("thinking(%v%v)", blk["thinking"], blk["signature"]))
 					default:
@@ -1041,6 +1073,9 @@ func fakeCLI() {
 			if tc, ok := c.(*mcp.TextContent); ok {
 				b.WriteString(tc.Text)
 			}
+		}
+		if res.IsError {
+			b.WriteString(" (isError)")
 		}
 		emit(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": b.String()}}}})
 		return b.String()

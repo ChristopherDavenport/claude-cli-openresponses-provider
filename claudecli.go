@@ -1114,7 +1114,7 @@ func (c *conv) turn(ctx context.Context, req openresponses.Request, tail []sigIt
 		switch it.kind {
 		case kindOutput:
 			out := it.item.(*openresponses.FunctionCallOutput)
-			c.bridge.release(out.CallID, out.Output)
+			c.bridge.release(out)
 			delete(c.pending, out.CallID)
 			released = true
 		case kindInput:

@@ -49,7 +49,8 @@ type synthRow struct {
 
 // synthesize is items as the rows of a CLI session file, and how many
 // rows it wrote. Messages become text and image blocks, a function call
-// a tool_use under the bridge's prefix, its output a tool_result. What
+// a tool_use under the bridge's prefix, its output a tool_result, with
+// is_error where the output is marked [openresponses.MemberIsError]. What
 // the Messages API would refuse is repaired: a call with no output is
 // given one that says so, an output with no call becomes text, and a
 // history that opens on the assistant is given a user message to open
@@ -121,7 +122,11 @@ func synthesize(items openresponses.Items, o synthOptions) ([]byte, int) {
 				continue
 			}
 			open = append(open[:at], open[at+1:]...)
-			add("user", map[string]any{"type": "tool_result", "tool_use_id": id, "content": resultBlocks(v.Output)})
+			result := map[string]any{"type": "tool_result", "tool_use_id": id, "content": resultBlocks(v.Output)}
+			if openresponses.ItemIsError(v) {
+				result["is_error"] = true
+			}
+			add("user", result)
 		}
 	}
 	settle()
