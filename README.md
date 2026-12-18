@@ -56,7 +56,7 @@ Anthropic.
   A malformed `offers` or `presentations` member is refused before the
   CLI starts. The `interim` and `late` members are not part of what the
   CLI is sent, nor of the fingerprints that match a request to its
-  session. Needs an openresponses release with late outputs.
+  session. Needs openresponses v0.0.26.
 - **Compaction is the loop's.** The CLI's own is turned off.
 - **A setting works or is refused by name.** Model, effort, thinking,
   instructions, output limit and JSON schema are applied; temperature,

@@ -13,8 +13,8 @@ versions may break the API.
   of `openresponses.Present`, and reported on the response as
   `openresponses-experimental.presentations` (`by: "claudecli"`). The
   live CLI session goes on when the framed message is all that is new.
-  Needs the openresponses release that adds late outputs and
-  presentations (the go.mod bump comes with it).
+  Requires openresponses v0.0.26, which adds late outputs and
+  presentations.
 
 ## v0.0.4 - 2026-12-12
 
