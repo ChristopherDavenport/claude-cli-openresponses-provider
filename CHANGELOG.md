@@ -5,6 +5,14 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- An input item of a namespaced extension type (`agenttool:event`, a
+  type with a colon) that no offer or presentation covers is refused
+  with `claudecli_unsupported` naming `input[i].type`, where it was
+  skipped, so the model never saw it. Records of other providers and
+  this provider's own are unchanged.
+
 ## v0.0.5 - 2026-12-17
 
 - A late output (`openresponses-experimental.late`) that is not its

@@ -57,6 +57,15 @@ Anthropic.
   CLI starts. The `interim` and `late` members are not part of what the
   CLI is sent, nor of the fingerprints that match a request to its
   session. Needs openresponses v0.0.26.
+- **An extension item no offer covers is refused.** An input item of a
+  namespaced extension type (a type with a colon, such as
+  `agenttool:event`) is not something the CLI can take. A loop sends
+  one with an offer (`openresponses-experimental.offers`) or a
+  presentation, which replaces it with a message; one that neither
+  covers is refused with `claudecli_unsupported` naming
+  `input[i].type`, `i` being its position in the request as sent,
+  before any CLI process starts. Other providers' records (`openai.*`)
+  and this provider's own are handled as before.
 - **Compaction is the loop's.** The CLI's own is turned off.
 - **A setting works or is refused by name.** Model, effort, thinking,
   instructions, output limit and JSON schema are applied; temperature,
