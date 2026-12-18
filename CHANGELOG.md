@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.6 - 2026-12-17
 
 - An input item of a namespaced extension type (`agenttool:event`, a
   type with a colon) that no offer or presentation covers is refused
