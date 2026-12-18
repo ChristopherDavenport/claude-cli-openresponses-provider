@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.7 - 2026-12-18
 
 - A function call output marked `openresponses-experimental.is_error`
   reaches the CLI as an MCP tool result with `isError` set, which the
