@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.5 - 2026-12-17
 
 - A late output (`openresponses-experimental.late`) that is not its
   call's only output is sent to the CLI as a user message, framed by
