@@ -480,6 +480,15 @@ func (c *conv) close() {
 // CreateStream answers req from the CLI session that matches it,
 // starting one if none does.
 func (m *Model) CreateStream(ctx context.Context, req openresponses.Request, sink openresponses.EventSink) error {
+	// A late output cannot be a second result of its call here, so it
+	// is presented as a user message (docs/extensions.md section 9 of
+	// openresponses). Everything below sees the presented input; the
+	// presentations made go on the response. A malformed offers or
+	// presentations member is refused here, before any process starts.
+	req, made, err := openresponses.Present(req, Issuer)
+	if err != nil {
+		return err
+	}
 	want, err := settingsOf(req)
 	if err != nil {
 		return err
@@ -491,7 +500,7 @@ func (m *Model) CreateStream(ctx context.Context, req openresponses.Request, sin
 			return err
 		}
 		counted := &countingSink{next: sink}
-		err = c.turn(ctx, req, tail, counted, m.o.Logf)
+		err = c.turn(ctx, req, tail, counted, m.o.Logf, made)
 		c.used = time.Now()
 		c.save()
 		// A session given its history in a way the CLI or the API
@@ -1026,7 +1035,7 @@ func (c *conv) continuesFrom(seen []string, items []sigItem) ([]sigItem, bool) {
 
 // turn delivers tail to the CLI and streams what the model says next,
 // up to the tool calls it makes or the end of its turn.
-func (c *conv) turn(ctx context.Context, req openresponses.Request, tail []sigItem, sink openresponses.EventSink, logf func(string, ...any)) (err error) {
+func (c *conv) turn(ctx context.Context, req openresponses.Request, tail []sigItem, sink openresponses.EventSink, logf func(string, ...any), made []openresponses.Presentation) (err error) {
 	before := len(c.seen)
 	released := false
 	defer func() {
@@ -1094,6 +1103,7 @@ func (c *conv) turn(ctx context.Context, req openresponses.Request, tail []sigIt
 	}
 
 	resp := openresponses.NewResponse(req)
+	openresponses.SetResponsePresentations(resp, made)
 	if c.resolved != "" {
 		// The request names the CLI's alias; the response names the
 		// model that answered.

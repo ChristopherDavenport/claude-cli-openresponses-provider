@@ -5,6 +5,17 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- A late output (`openresponses-experimental.late`) that is not its
+  call's only output is sent to the CLI as a user message, framed by
+  the client's offer, a presentation handed back, or the default frame
+  of `openresponses.Present`, and reported on the response as
+  `openresponses-experimental.presentations` (`by: "claudecli"`). The
+  live CLI session goes on when the framed message is all that is new.
+  Requires openresponses v0.0.26, which adds late outputs and
+  presentations.
+
 ## v0.0.4 - 2026-12-12
 
 - Behaviour change: reasoning is stamped with issuer `claudecli`

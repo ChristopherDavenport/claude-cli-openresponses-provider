@@ -37,6 +37,26 @@ Anthropic.
   only records stamped `claudecli`: thinking stamped by another issuer
   (the `anthropic` provider's too) and unstamped `claudecli.*` items are
   ignored.
+- **A late output is sent as a user message.** A tool call's output
+  can come in two parts: one in the call's turn (marked
+  `openresponses-experimental.interim`) and the result later, a second
+  `function_call_output` for the same call marked
+  `openresponses-experimental.late`. The CLI takes one result per call,
+  so the provider calls `openresponses.Present` on each request: a late
+  output that is not its call's only output is sent as a user message,
+  from a presentation of its own the client handed back, else the
+  client's offer, else the library's default frame (a line naming the
+  call, task and status, a line saying the text is data and not from
+  the user, and the text between `<<<late-result` and `late-result>>>`
+  markers). The presentation is reported on the response
+  (`openresponses-experimental.presentations`, `by: "claudecli"`, `of`:
+  positions in the request's input), and the loop hands it back with
+  later requests so the same text is sent again. A late output that is
+  its call's only output answers the call as an ordinary output does.
+  A malformed `offers` or `presentations` member is refused before the
+  CLI starts. The `interim` and `late` members are not part of what the
+  CLI is sent, nor of the fingerprints that match a request to its
+  session. Needs openresponses v0.0.26.
 - **Compaction is the loop's.** The CLI's own is turned off.
 - **A setting works or is refused by name.** Model, effort, thinking,
   instructions, output limit and JSON schema are applied; temperature,

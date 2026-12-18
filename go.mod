@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/ChristopherDavenport/agentturn v0.0.45
 	github.com/ChristopherDavenport/agentturn/session v0.0.45
-	github.com/ChristopherDavenport/openresponses v0.0.22
+	github.com/ChristopherDavenport/openresponses v0.0.26
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
