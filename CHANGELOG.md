@@ -5,6 +5,15 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- A function call output marked `openresponses-experimental.is_error`
+  reaches the CLI as an MCP tool result with `isError` set, which the
+  CLI hands the model as the tool result's `is_error`, and a session
+  file written from a record carries `is_error` on that result. The
+  text is unchanged. Before, no tool result carried the flag. Requires
+  openresponses v0.0.27, which adds the member.
+
 ## v0.0.6 - 2026-12-17
 
 - An input item of a namespaced extension type (`agenttool:event`, a

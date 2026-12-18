@@ -208,15 +208,16 @@ func (b *bridge) expectCall(id, name string) {
 	b.expect = append(b.expect, expected{id, name})
 }
 
-// release answers the call id with the loop's output. The CLI delivers
+// release answers out's call with the loop's output. The CLI delivers
 // parallel calls one at a time, so the output may be here before the
 // call is.
-func (b *bridge) release(id string, out openresponses.FunctionCallOutputData) {
+func (b *bridge) release(out *openresponses.FunctionCallOutput) {
+	id := out.CallID
 	b.mu.Lock()
 	ch := b.slot(id)
 	b.mu.Unlock()
 	select {
-	case ch <- &held{result: toolResult(out)}:
+	case ch <- &held{result: toolResult(out.Output, openresponses.ItemIsError(out))}:
 	default: // answered already
 	}
 }
@@ -273,9 +274,11 @@ func (b *bridge) handle(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Cal
 }
 
 // toolResult is a function_call_output as an MCP tool result: its text,
-// and its images where they are inline data.
-func toolResult(out openresponses.FunctionCallOutputData) *mcp.CallToolResult {
-	res := &mcp.CallToolResult{}
+// its images where they are inline data, and isError where the output
+// is marked [openresponses.MemberIsError], which the CLI hands the model
+// as the tool result's is_error.
+func toolResult(out openresponses.FunctionCallOutputData, isError bool) *mcp.CallToolResult {
+	res := &mcp.CallToolResult{IsError: isError}
 	if out.Parts == nil {
 		res.Content = []mcp.Content{&mcp.TextContent{Text: out.Text}}
 		return res
