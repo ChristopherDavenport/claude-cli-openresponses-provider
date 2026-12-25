@@ -5,6 +5,16 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- When the CLI asks another model because the session's refused, the
+  response names the model that answered, where it named the one asked,
+  and each response that model answers carries a
+  `claudecli.model_fallback` item: `model`, `original_model`,
+  `requested_model`, and the `trigger`, `scope` and `category` the CLI
+  gives. Thinking after such an item is not replayed to the model asked
+  for, whose signature it does not carry.
+
 ## v0.0.7 - 2026-12-18
 
 - A function call output marked `openresponses-experimental.is_error`

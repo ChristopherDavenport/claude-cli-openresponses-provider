@@ -46,7 +46,14 @@ type line struct {
 	Structured json.RawMessage `json:"structured_output"`
 	RateLimit  json.RawMessage `json:"rate_limit_info"`
 	Compact    json.RawMessage `json:"compact_metadata"`
-	Response   json.RawMessage `json:"response"`
+	// The line that says the CLI asks another model from here on, since
+	// the session's refused.
+	OriginalModel   string          `json:"original_model"`
+	FallbackModel   string          `json:"fallback_model"`
+	Trigger         string          `json:"trigger"`
+	Scope           string          `json:"scope"`
+	RefusalCategory string          `json:"api_refusal_category"`
+	Response        json.RawMessage `json:"response"`
 
 	raw []byte
 }
@@ -63,6 +70,7 @@ type streamEvent struct {
 	Index   int    `json:"index"`
 	Message *struct {
 		ID    string `json:"id"`
+		Model string `json:"model"`
 		Usage *usage `json:"usage"`
 	} `json:"message"`
 	ContentBlock *struct {

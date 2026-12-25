@@ -213,6 +213,14 @@ func thinkable(items openresponses.Items, model string) map[int]bool {
 	for i, it := range items {
 		switch v := it.(type) {
 		case *openresponses.UnknownItem:
+			if f := ownItem(v, "model_fallback"); f != nil {
+				// What follows is that model's, until the next session.
+				var p struct {
+					Model string `json:"model"`
+				}
+				same = json.Unmarshal(f.Raw, &p) == nil && model != "" && p.Model == model
+				continue
+			}
 			if ownItem(v, "session") == nil {
 				continue
 			}
