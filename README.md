@@ -29,7 +29,7 @@ Anthropic.
   CLI session file when nothing continues it (compaction, an edit, a
   session begun under another provider).
 - **Its own records are stamped `claudecli`.** Every `claudecli.*` item
-  (`session`, `rate_limit`, `compact_boundary`) and every reasoning item
+  (`session`, `rate_limit`, `compact_boundary`, `model_fallback`) and every reasoning item
   carries `openresponses-experimental.issuer: "claudecli"`
   (`claudecli.Issuer`). A thinking signature belongs to the CLI's own
   session and login, so only this provider replays it; another
@@ -37,6 +37,12 @@ Anthropic.
   only records stamped `claudecli`: thinking stamped by another issuer
   (the `anthropic` provider's too) and unstamped `claudecli.*` items are
   ignored.
+- **The response names the model that answered.** When a model's
+  safeguards refuse a request, the CLI asks again and then answers with
+  another model for the rest of the session (seen on CLI 2.1.354;
+  `testdata/refusal-fallback.jsonl`). Each response the other model
+  answers has its name as `model` and a `claudecli.model_fallback` item.
+  Its usage counts the refused requests too.
 - **A failed call keeps its flag.** A `function_call_output` marked
   `openresponses-experimental.is_error` is answered as an MCP tool
   result with `isError` set, and the CLI gives it to the model as a

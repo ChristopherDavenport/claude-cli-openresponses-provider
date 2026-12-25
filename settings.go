@@ -200,6 +200,9 @@ func (c *conv) adopt(ctx context.Context, next settings, prompt string) (restart
 		if err := c.p.control(ctx, request); err != nil {
 			return true, nil
 		}
+		if c.model != next.model {
+			c.switched = ""
+		}
 		c.set.model, c.model = next.model, next.model
 		c.set.instr, c.instr = next.instr, next.instr
 	}

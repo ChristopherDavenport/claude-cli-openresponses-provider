@@ -1446,6 +1446,111 @@ func TestOutputLimitEndsTheResponse(t *testing.T) {
 
 // A used-up subscription window is a quota error that names the window
 // and its reset; a throttled request is a 429.
+// A real stream (CLI 2.1.354) in which the model refuses twice and the
+// CLI goes on with another for the rest of the session.
+func TestAnotherModelsAnswerIsNamed(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "refusal-fallback.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conv{pending: map[string]bool{}, cuts: map[int]string{}, model: "sonnet"}
+	play := func(lines string) *openresponses.Response {
+		t.Helper()
+		acc := &openresponses.Accumulator{}
+		ts := &turnState{c: c, logf: func(string, ...any) {}, em: openresponses.NewEmitter(openresponses.EventSinkFunc(func(ev openresponses.StreamEvent) error {
+			acc.Add(ev)
+			return nil
+		}), openresponses.NewResponse(openresponses.Request{Model: "sonnet"}))}
+		for _, raw := range strings.Split(strings.TrimSpace(lines), "\n") {
+			l := &line{}
+			if err := json.Unmarshal([]byte(raw), l); err != nil {
+				t.Fatal(err)
+			}
+			if done, err := ts.handle(l); err != nil {
+				t.Fatal(err)
+			} else if done {
+				return acc.Response()
+			}
+		}
+		t.Fatal("the response does not end")
+		return nil
+	}
+	item := func(resp *openresponses.Response) map[string]any {
+		t.Helper()
+		out := map[string]any{}
+		for _, it := range resp.Output {
+			if u := ownItem(it, "model_fallback"); u != nil {
+				if err := json.Unmarshal(u.Raw, &out); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return out
+	}
+
+	first := play(string(data))
+	if got, want := types(first.Output), []string{"claudecli.session", "claudecli.model_fallback", "message"}; !slices.Equal(got, want) {
+		t.Fatalf("output = %v, want %v", got, want)
+	}
+	if first.Model != "claude-sonnet-5" || text(first) != "Hello." {
+		t.Errorf("model %q says %q", first.Model, text(first))
+	}
+	it := item(first)
+	for k, want := range map[string]string{"model": "claude-sonnet-5", "original_model": "claude-sonnet-5-6", "requested_model": "sonnet", "trigger": "refusal", "scope": "session", "category": "cyber"} {
+		if it[k] != want {
+			t.Errorf("%s = %v, want %s", k, it[k], want)
+		}
+	}
+
+	// The next turn is the other model's still, whichever the CLI says it
+	// runs, and says so again.
+	turn := func(init, answers string) string {
+		return `{"type":"system","subtype":"init","model":"` + init + `"}
+{"type":"stream_event","event":{"type":"message_start","message":{"model":"` + answers + `"}}}
+{"type":"stream_event","event":{"type":"message_stop"}}
+{"type":"result","subtype":"success"}`
+	}
+	for _, init := range []string{"claude-sonnet-5-6", "claude-sonnet-5"} {
+		resp := play(turn(init, "claude-sonnet-5"))
+		if it := item(resp); resp.Model != "claude-sonnet-5" || it["original_model"] != "claude-sonnet-5-6" {
+			t.Errorf("after an init of %s: model %q, item %v", init, resp.Model, it)
+		}
+	}
+	// And when the first answers again, nothing is said.
+	if resp := play(turn("claude-sonnet-5-6", "claude-sonnet-5-6")); resp.Model != "claude-sonnet-5-6" || len(item(resp)) != 0 {
+		t.Errorf("model %q, item %v", resp.Model, item(resp))
+	}
+
+	// The other model's thinking is not the first's.
+	signed := &openresponses.ReasoningItem{EncryptedContent: "sig"}
+	signed.SetIssuer(Issuer)
+	in := openresponses.Items{first.Output[0], signed, first.Output[1], signed}
+	if got := thinkable(in, "sonnet"); !got[1] || got[3] {
+		t.Errorf("thinking to replay to sonnet: %v", got)
+	}
+}
+
+func TestOtherModel(t *testing.T) {
+	for _, tt := range []struct {
+		runs, answers string
+		want          bool
+	}{
+		{"claude-sonnet-5-6", "claude-sonnet-5", true},
+		{"claude-sonnet-5", "claude-sonnet-5-6", true},
+		{"claude-opus-5-6[1m]", "claude-opus-5-6", false},
+		{"claude-haiku-5-5", "claude-haiku-5-5-20261001", false},
+		{"us.anthropic.claude-sonnet-5-6-20261001-v1:0", "claude-sonnet-5-6", false},
+		{"claude-sonnet-5-6@20261001", "claude-sonnet-5-6", false},
+		{"arn:aws:bedrock:us-east-1:1:application-inference-profile/x", "claude-sonnet-5-6", false},
+		{"", "claude-sonnet-5-6", false},
+		{"claude-sonnet-5-6", "<synthetic>", false},
+	} {
+		if got := otherModel(tt.runs, tt.answers); got != tt.want {
+			t.Errorf("%q runs, %q answers: %v, want %v", tt.runs, tt.answers, got, tt.want)
+		}
+	}
+}
+
 func TestRateLimits(t *testing.T) {
 	m, _ := newModel(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

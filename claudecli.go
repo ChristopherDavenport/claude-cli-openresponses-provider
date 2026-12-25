@@ -55,6 +55,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -382,7 +383,10 @@ type conv struct {
 
 	sessionID string // the CLI's session
 	resolved  string // the model the CLI says it runs
-	announced bool   // the claudecli.session item was emitted
+	// switched is the model the CLI asks in place of resolved, since
+	// that one refused; empty while resolved answers.
+	switched  string
+	announced bool // the claudecli.session item was emitted
 	dead      bool
 	used      time.Time
 	stateDir  string
@@ -397,6 +401,7 @@ type state struct {
 	Key       string   `json:"key"`
 	Model     string   `json:"model"`
 	Resolved  string   `json:"resolved_model,omitempty"`
+	Switched  string   `json:"switched_model,omitempty"`
 	Instr     string   `json:"instructions"`
 	Effort    string   `json:"effort,omitempty"`
 	Seen      []string `json:"seen"`
@@ -431,7 +436,7 @@ func (c *conv) save() {
 	if c.stateDir == "" || c.sessionID == "" || !c.announced {
 		return
 	}
-	data, err := json.Marshal(state{SessionID: c.sessionID, Key: c.key, Model: c.model, Resolved: c.resolved, Instr: c.instr, Effort: c.effort, Seen: c.seen, Idle: len(c.pending) == 0 && !c.dead, Cuts: c.cuts, Pending: slices.Sorted(maps.Keys(c.pending)), PendingRow: c.pendingRow()})
+	data, err := json.Marshal(state{SessionID: c.sessionID, Key: c.key, Model: c.model, Resolved: c.resolved, Switched: c.switched, Instr: c.instr, Effort: c.effort, Seen: c.seen, Idle: len(c.pending) == 0 && !c.dead, Cuts: c.cuts, Pending: slices.Sorted(maps.Keys(c.pending)), PendingRow: c.pendingRow()})
 	if err != nil {
 		return
 	}
@@ -646,9 +651,9 @@ func (m *Model) acquire(ctx context.Context, req openresponses.Request, items []
 		if st.Cuts == nil {
 			st.Cuts = map[int]string{}
 		}
-		c := &conv{m: m, id: newUUID(), key: key, model: want.model, instr: instr, effort: effort, set: want, seen: st.Seen, cuts: st.Cuts, pending: map[string]bool{}, sessionID: st.SessionID, resolved: st.Resolved, announced: true, stateDir: m.o.Dir}
+		c := &conv{m: m, id: newUUID(), key: key, model: want.model, instr: instr, effort: effort, set: want, seen: st.Seen, cuts: st.Cuts, pending: map[string]bool{}, sessionID: st.SessionID, resolved: st.Resolved, switched: st.Switched, announced: true, stateDir: m.o.Dir}
 		if st.Model != want.model {
-			c.resolved = ""
+			c.resolved, c.switched = "", ""
 		}
 		c.preamble = st.note
 		resume := []string{"--resume", st.SessionID}
@@ -783,6 +788,9 @@ func (m *Model) relaunch(c *conv, req openresponses.Request, want settings) erro
 	}
 	if c.bridge != nil {
 		c.bridge.forget()
+	}
+	if c.model != want.model {
+		c.switched = ""
 	}
 	c.set, c.model, c.instr, c.effort = want, want.model, want.instr, want.effort
 	c.checked, c.stale = false, false
@@ -1141,7 +1149,7 @@ func (c *conv) turn(ctx context.Context, req openresponses.Request, tail []sigIt
 	if c.resolved != "" {
 		// The request names the CLI's alias; the response names the
 		// model that answered.
-		resp.Model = c.resolved
+		resp.Model = cmp.Or(c.switched, c.resolved)
 	}
 	t := &turnState{c: c, em: openresponses.NewEmitter(sink, resp), logf: logf}
 	for {
@@ -1256,6 +1264,9 @@ type turnState struct {
 	version string // the CLI's, from the init line
 	tools   int    // how many tools the init line listed
 
+	notice *line // the CLI's word that it switched models
+	told   bool  // the claudecli.model_fallback item was emitted
+
 	start *usage // the open message's, from message_start
 	stop  string
 	calls int
@@ -1277,6 +1288,11 @@ func (t *turnState) handle(l *line) (bool, error) {
 			// The CLI summarised its own context: the model no
 			// longer sees what the record above this item holds.
 			return false, t.em.Item(extension("compact_boundary", map[string]any{"metadata": l.Compact}))
+		}
+		if l.FallbackModel != "" {
+			// It comes inside the refused message; the item waits for
+			// the message the other model begins.
+			t.notice, t.c.switched = l, l.FallbackModel
 		}
 	case "rate_limit_event":
 		info := &rateLimit{}
@@ -1339,7 +1355,7 @@ func (t *turnState) init(l *line) error {
 	if l.SessionID != "" {
 		c.sessionID = l.SessionID
 	}
-	if l.Model != "" {
+	if l.Model != "" && l.Model != c.switched {
 		// A turn's init line names the model it runs, which a change
 		// of the request's model changes.
 		if t.em.Response().Model == c.resolved || t.em.Response().Model == c.model {
@@ -1416,6 +1432,65 @@ func (t *turnState) announce() error {
 		"requested_model":     c.model,
 		"history":             how,
 	}))
+}
+
+// answeredBy takes the model a message names as its own. When it is not
+// the one the session runs, the response names it and carries a
+// claudecli.model_fallback item, in every response it answers: a caller
+// that chose a model has to be able to tell that another one answered.
+func (t *turnState) answeredBy(model string) error {
+	c := t.c
+	if model == "" {
+		return nil
+	}
+	if model != c.switched && !otherModel(c.resolved, model) {
+		if c.switched != "" && t.em.Response().Model == c.switched {
+			t.em.Response().Model = c.resolved
+		}
+		c.switched = ""
+		return nil
+	}
+	c.switched = model
+	t.em.Response().Model = model
+	if t.told {
+		return nil
+	}
+	t.told = true
+	members := map[string]any{"model": model, "original_model": c.resolved, "requested_model": c.model}
+	if n := t.notice; n != nil {
+		for k, v := range map[string]string{"original_model": n.OriginalModel, "trigger": n.Trigger, "scope": n.Scope, "category": n.RefusalCategory} {
+			if v != "" {
+				members[k] = v
+			}
+		}
+	}
+	t.logf("claudecli: %s answers in place of %s", model, members["original_model"])
+	return t.em.Item(extension("model_fallback", members))
+}
+
+// otherModel reports whether two names are surely of different models.
+// The CLI may name one with a context size, a date or a cloud's prefix and
+// the answer without; a name that is not Claude's own says nothing.
+func otherModel(a, b string) bool {
+	a, b = plainModel(a), plainModel(b)
+	return a != "" && b != "" && a != b
+}
+
+var modelSuffix = regexp.MustCompile(`(-latest|-v\d+|-\d{8})$`)
+
+func plainModel(name string) string {
+	i := strings.Index(name, "claude-")
+	if i < 0 {
+		return ""
+	}
+	name = name[i:]
+	if i := strings.IndexAny(name, "[@:"); i >= 0 {
+		name = name[:i]
+	}
+	for modelSuffix.MatchString(name) {
+		name = modelSuffix.ReplaceAllString(name, "")
+	}
+	return name
 }
 
 // extraTools is the names among offered that are not the bridge's.
@@ -1518,7 +1593,10 @@ func (t *turnState) event(e *streamEvent) (bool, error) {
 		if e.Message != nil {
 			t.start = e.Message.Usage
 		}
-		return false, t.announce()
+		if err := t.announce(); err != nil || e.Message == nil {
+			return false, err
+		}
+		return false, t.answeredBy(e.Message.Model)
 	case "content_block_start":
 		if e.ContentBlock == nil {
 			return false, nil
