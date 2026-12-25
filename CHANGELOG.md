@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.8 - 2026-12-24
 
 - When the CLI asks another model because the session's refused, the
   response names the model that answered, where it named the one asked,
