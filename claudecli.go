@@ -1496,7 +1496,8 @@ func plainModel(name string) string {
 
 // sentWithdrawn has the process started again, once it waits on no call, when
 // the model was given a tool the session had and has no more. Such a tool is not
-// refused: a call of it runs nothing, in the CLI or in the loop.
+// refused: the bridge serves it no more and the CLI answers a call of it itself.
+// The loop is handed the call too, and decides under its own rules.
 func (c *conv) sentWithdrawn(offered []string) {
 	if c.bridge == nil {
 		return
