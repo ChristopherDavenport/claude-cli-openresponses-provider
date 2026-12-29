@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -597,6 +598,57 @@ func TestExtraToolIsRefused(t *testing.T) {
 	}
 }
 
+// A tool the session had and has no more is not a foreign one, though the CLI
+// goes on sending it: the session goes on, in a new process that does not know it.
+func TestWithdrawnToolIsNotRefused(t *testing.T) {
+	m, logs := newModel(t, "FAKE_KEEPS_TOOLS=1")
+	first, input := ask(t, m, request(openresponses.UserText("settings")))
+	req := request(append(input, openresponses.UserText("say one"))...)
+	req.Tools = openresponses.Tools{tools[0]}
+	_, input = ask(t, m, req)
+	if !logged(logs, "still offers the model beta") {
+		t.Errorf("logs = %v", *logs)
+	}
+	req = request(append(input, openresponses.UserText("settings"))...)
+	req.Tools = openresponses.Tools{tools[0]}
+	next, _ := ask(t, m, req)
+	if got := field(text(next), "tools"); got != "mcp__tools__alpha" {
+		t.Errorf("the CLI offers %q", got)
+	}
+	if field(text(first), "pid") == field(text(next), "pid") {
+		t.Error("the process that sends the withdrawn tool was kept")
+	}
+	if got := field(text(next), "turns"); got != "3" {
+		t.Errorf("turns = %s, want the same session's third", got)
+	}
+}
+
+// The model calls a tool that was withdrawn beside one that was not: the CLI
+// answers the first itself, the loop hears of both, and the session goes on.
+func TestCallOfAWithdrawnTool(t *testing.T) {
+	m, _ := newModel(t, "FAKE_KEEPS_TOOLS=1")
+	_, input := ask(t, m, request(openresponses.UserText("say one")))
+	req := request(append(input, openresponses.UserText("call2"))...)
+	req.Tools = openresponses.Tools{tools[0]}
+	held, input := ask(t, m, req)
+	for _, it := range held.Output {
+		if fc, ok := it.(*openresponses.FunctionCall); ok {
+			input = append(input, openresponses.NewFunctionCallOutput(fc.CallID, fc.Name+" answered"))
+		}
+	}
+	req = request(input...)
+	req.Tools = openresponses.Tools{tools[0]}
+	resp, input := ask(t, m, req)
+	if got := text(resp); !strings.HasPrefix(got, "got: alpha answered | ") || strings.Contains(got, "beta answered") {
+		t.Errorf("text = %q", got)
+	}
+	req = request(append(input, openresponses.UserText("say on"))...)
+	req.Tools = openresponses.Tools{tools[0]}
+	if resp, _ := ask(t, m, req); text(resp) != "on" {
+		t.Errorf("after it: %q", text(resp))
+	}
+}
+
 func TestPrune(t *testing.T) {
 	dir := t.TempDir()
 	sessions := filepath.Join(dir, "cli-sessions")
@@ -1012,6 +1064,7 @@ func fakeCLI() {
 	}()
 
 	msgN, turnN := 0, 0
+	kept := map[string]bool{} // the tools a request of this process ever had
 	message := func(stop string, blocks func()) {
 		msgN++
 		event(map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("msg_%d", msgN), "usage": map[string]any{
@@ -1131,6 +1184,24 @@ func fakeCLI() {
 			// What the real CLI records of each request it sends.
 			_ = os.MkdirAll(os.Getenv("FAKE_SESSIONS_DIR"), 0o700)
 			_ = os.WriteFile(filepath.Join(os.Getenv("FAKE_SESSIONS_DIR"), sessionID+".jsonl"), []byte(`{"type":"api-request-shape","shape":{"tools":[{"name":"mcp__tools__alpha"},{"name":"mcp__tools__beta"},{"name":"advisor","type":"advisor_20260301"}]}}`+"\n"), 0o600)
+		}
+		if os.Getenv("FAKE_KEEPS_TOOLS") != "" {
+			// The real CLI sends a tool on after it has read a list without it.
+			for _, name := range offered {
+				kept[name] = true
+			}
+			var row struct {
+				Type  string `json:"type"`
+				Shape struct {
+					Tools []map[string]string `json:"tools"`
+				} `json:"shape"`
+			}
+			row.Type = "api-request-shape"
+			for _, name := range slices.Sorted(maps.Keys(kept)) {
+				row.Shape.Tools = append(row.Shape.Tools, map[string]string{"name": name})
+			}
+			data, _ := json.Marshal(row)
+			_ = os.WriteFile(filepath.Join(os.Getenv("FAKE_SESSIONS_DIR"), sessionID+".jsonl"), append(data, '\n'), 0o600)
 		}
 		if os.Getenv("FAKE_REFUSE_THINKING") != "" && strings.Contains(described(), "thinking(") {
 			status := 400

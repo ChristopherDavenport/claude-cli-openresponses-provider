@@ -44,6 +44,7 @@ type bridge struct {
 
 	mu    sync.Mutex
 	tools map[string]string     // tool name to a hash of its definition
+	gone  map[string]bool       // the tools served once and withdrawn since
 	held  map[string]chan *held // by tool_use ID
 	// expect is the calls the model made that no tools/call has claimed
 	// yet, in the model's order, for a CLI that names no tool_use ID.
@@ -71,6 +72,7 @@ func newBridge() (*bridge, error) {
 	b := &bridge{
 		token: hex.EncodeToString(raw[:]),
 		tools: map[string]string{},
+		gone:  map[string]bool{},
 		held:  map[string]chan *held{},
 	}
 	b.srv = mcp.NewServer(&mcp.Implementation{Name: serverName, Version: "0"}, nil)
@@ -148,6 +150,16 @@ func (b *bridge) awaitList(mark int, limit time.Duration) bool {
 	}
 }
 
+// withdrawn reports whether the session had the tool name and has it no more.
+// The CLI goes on sending the model such a tool after it has read the shorter
+// list, and answers a call of it itself: no such tool (docs/probe/withdrawn.py,
+// 2.1.354).
+func (b *bridge) withdrawn(name string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.gone[name]
+}
+
 // names is the tools served.
 func (b *bridge) names() []string {
 	b.mu.Lock()
@@ -169,6 +181,7 @@ func (b *bridge) setTools(tools openresponses.Tools) (bool, int) {
 		if _, ok := want[name]; !ok {
 			b.srv.RemoveTools(name)
 			delete(b.tools, name)
+			b.gone[name] = true
 			changed = true
 		}
 	}
@@ -184,6 +197,7 @@ func (b *bridge) setTools(tools openresponses.Tools) (bool, int) {
 		}
 		b.srv.AddTool(&mcp.Tool{Name: name, Description: f.Description, InputSchema: schema}, b.handle)
 		b.tools[name] = hash
+		delete(b.gone, name)
 		changed = true
 	}
 	return changed, mark
