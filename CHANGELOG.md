@@ -7,8 +7,8 @@ versions may break the API.
 
 ## Unreleased
 
-- Dependencies: agentturn and agentturn/session v0.0.67, up from v0.0.45,
-  with agentsession v0.0.49 and agenttool v0.0.51.
+- Dependencies: agentturn and agentturn/session v0.0.68, up from v0.0.45;
+  openresponses v0.0.28, up from v0.0.27.
 
 ## v0.0.8 - 2026-12-24
 

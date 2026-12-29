@@ -3,15 +3,15 @@ module github.com/ChristopherDavenport/claude-cli-openresponses-provider
 go 1.26.0
 
 require (
-	github.com/ChristopherDavenport/agentturn v0.0.67
-	github.com/ChristopherDavenport/agentturn/session v0.0.67
-	github.com/ChristopherDavenport/openresponses v0.0.27
+	github.com/ChristopherDavenport/agentturn v0.0.68
+	github.com/ChristopherDavenport/agentturn/session v0.0.68
+	github.com/ChristopherDavenport/openresponses v0.0.28
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
 require (
-	github.com/ChristopherDavenport/agentsession v0.0.49 // indirect
-	github.com/ChristopherDavenport/agenttool v0.0.51 // indirect
+	github.com/ChristopherDavenport/agentsession v0.0.50 // indirect
+	github.com/ChristopherDavenport/agenttool v0.0.52 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
