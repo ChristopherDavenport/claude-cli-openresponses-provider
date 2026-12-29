@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.9 - 2026-12-28
 
 - Dependencies: agentturn and agentturn/session v0.0.68, up from v0.0.45;
   openresponses v0.0.28, up from v0.0.27.
