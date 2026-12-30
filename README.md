@@ -157,6 +157,13 @@ Anthropic names as your product's or feature's name.
   variables are undocumented. Each has a fallback, and the provider
   refuses to answer if the CLI offers the model a tool that is not the
   request's.
+- **A withdrawn tool lingers.** The CLI goes on sending the model a tool
+  that a later request leaves out, though it read the shorter list
+  (2.1.354, `docs/probe/withdrawn.py`). A call of it comes to
+  your loop as any call does, but the model never reads the result: the
+  CLI has answered that there is no such tool. So a loop should refuse a
+  tool its request did not offer. The session goes on in a new process,
+  without the tool, when it waits on no call.
 - **Tested against** `claude` 2.1.337. `docs/probe` holds the scripts
   that found the behaviour above; rerun them against a new CLI version.
 

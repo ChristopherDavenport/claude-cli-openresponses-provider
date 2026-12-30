@@ -1387,6 +1387,7 @@ func (t *turnState) init(l *line) error {
 	if extra := c.extraTools(l.Tools); len(extra) > 0 {
 		return c.refuse(fmt.Sprintf("the claude CLI offers the model tools that are not this session's: %s", strings.Join(extra, ", ")))
 	}
+	c.sentWithdrawn(l.Tools)
 	if missing := c.missingTools(l.Tools); len(missing) > 0 {
 		c.stale = true
 		t.logf("claudecli: the claude CLI does not offer the model %s; its process is started again after this turn", strings.Join(missing, ", "))
@@ -1493,13 +1494,36 @@ func plainModel(name string) string {
 	return name
 }
 
-// extraTools is the names among offered that are not the bridge's.
+// sentWithdrawn has the process started again, once it waits on no call, when
+// the model was given a tool the session had and has no more. Such a tool is not
+// refused: the bridge serves it no more and the CLI answers a call of it itself.
+// The loop is handed the call too, and decides under its own rules.
+func (c *conv) sentWithdrawn(offered []string) {
+	if c.bridge == nil {
+		return
+	}
+	var gone []string
+	for _, name := range offered {
+		if name, ok := strings.CutPrefix(name, toolPrefix); ok && c.bridge.withdrawn(name) {
+			gone = append(gone, name)
+		}
+	}
+	if len(gone) > 0 {
+		c.stale = true
+		c.m.o.Logf("claudecli: the claude CLI still offers the model %s, which the session has no more; its process is started again when the turn is over", strings.Join(gone, ", "))
+	}
+}
+
+// extraTools is the names among offered that are not the bridge's and never were.
 func (c *conv) extraTools(offered []string) []string {
 	var extra []string
 	have := map[string]bool{}
 	if c.bridge != nil {
 		c.bridge.mu.Lock()
 		for name := range c.bridge.tools {
+			have[toolPrefix+name] = true
+		}
+		for name := range c.bridge.gone {
 			have[toolPrefix+name] = true
 		}
 		c.bridge.mu.Unlock()
@@ -1578,6 +1602,7 @@ func (c *conv) checkRequest() error {
 	if extra := c.extraTools(sent); len(extra) > 0 {
 		return c.refuse(fmt.Sprintf("the claude CLI sent the model tools that are not this session's: %s", strings.Join(extra, ", ")))
 	}
+	c.sentWithdrawn(sent)
 	if missing := c.missingTools(sent); len(missing) > 0 {
 		c.stale = true
 		c.m.o.Logf("claudecli: the claude CLI's last request did not offer the model %s; its process is started again when the turn is over", strings.Join(missing, ", "))

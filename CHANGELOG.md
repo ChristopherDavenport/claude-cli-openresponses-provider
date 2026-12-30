@@ -5,6 +5,14 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Fixed: a session broke for good when a request left out a tool an
+  earlier one had. The CLI goes on sending the model such a tool, and the
+  provider took it for a foreign one: every later request failed with
+  `claudecli_tools`. The session now goes on, in a new process without
+  the tool. In dax this struck after a workspace was made or closed.
+
 ## v0.0.9 - 2026-12-28
 
 - Dependencies: agentturn and agentturn/session v0.0.68, up from v0.0.45;
