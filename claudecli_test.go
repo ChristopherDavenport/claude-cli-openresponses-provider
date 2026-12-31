@@ -576,6 +576,78 @@ func TestFoldSessionIsClosed(t *testing.T) {
 	}
 }
 
+// The system prompt says what the CLI's environment block is, with or
+// without instructions, and a fold's says to leave it and the CLI's
+// reminders out of the summary. With instructions the text is pinned:
+// a change to it would lose running sessions their cache.
+func TestSystemPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		name, instructions string
+		fold               bool
+		want               func(cwd string) string
+	}{
+		{name: "fold", fold: true, want: func(cwd string) string {
+			return "A later \"# Environment\" block that names " + cwd + " as the working directory describes the process that relays this conversation, not your session: your tools act where the conversation and the tools themselves say. Neither that block nor any reminder that process adds is part of the conversation: leave them out of the summary."
+		}},
+		{name: "no instructions", want: func(cwd string) string {
+			return "A later \"# Environment\" block that names " + cwd + " as the working directory describes the process that relays this conversation, not your session: your tools act where the conversation and the tools themselves say."
+		}},
+		{name: "instructions", instructions: "be a test", want: func(cwd string) string {
+			return "be a test\n\nA later \"# Environment\" block that names " + cwd + " as the working directory describes the process that relays this conversation, not your session: your tools act where the instructions above and the tools themselves say."
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := newModel(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if tc.fold {
+				ctx = compact.MarkFold(ctx)
+			}
+			req := openresponses.Request{Model: "sonnet", Instructions: tc.instructions, Input: openresponses.Items{openresponses.UserText("q1"), openresponses.AssistantText("a1"), openresponses.UserText("prompt")}}
+			resp, err := openresponses.CollectStream(ctx, m, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := text(resp), tc.want(filepath.Join(m.o.Dir, "cwd")); got != want {
+				t.Errorf("prompt = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A session with no instructions keeps its process from one request to
+// the next, and one whose instructions are taken away is told the note
+// in the process it has.
+func TestNoInstructionsKeepsTheProcess(t *testing.T) {
+	m, logs := newModel(t)
+	bare := func(input openresponses.Items) openresponses.Request {
+		req := request(append(input, openresponses.UserText("settings"))...)
+		req.Instructions = ""
+		return req
+	}
+	for _, tc := range []struct{ name, first string }{
+		{name: "never any", first: ""},
+		{name: "taken away", first: "be a test"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := bare(nil)
+			req.Instructions = tc.first
+			resp, input := ask(t, m, req)
+			before := text(resp)
+			resp, input = ask(t, m, bare(input))
+			after := text(resp)
+			resp, _ = ask(t, m, bare(input))
+			last := text(resp)
+			if field(before, "pid") != field(after, "pid") || field(after, "pid") != field(last, "pid") {
+				t.Errorf("the process was restarted: %q, %q, %q (%v)", before, after, last, *logs)
+			}
+			if got := field(last, "prompt"); !strings.HasPrefix(got, "A_later_") {
+				t.Errorf("prompt = %q, want the note alone", got)
+			}
+		})
+	}
+}
+
 func TestExtraToolIsRefused(t *testing.T) {
 	for _, tc := range []struct{ name, env, want string }{
 		{"offered at start", "FAKE_EXTRA_TOOL=1", "offers the model tools that are not this session's: Bash"},
