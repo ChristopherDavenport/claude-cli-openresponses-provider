@@ -341,6 +341,7 @@ type conv struct {
 	model  string
 	instr  string // hash of the instructions
 	effort string
+	fold   bool // it answers a fold's summary request, and nothing else
 
 	busy   sync.Mutex // held for the length of one CreateStream
 	p      *proc
@@ -613,7 +614,7 @@ func (m *Model) acquire(ctx context.Context, req openresponses.Request, items []
 				// The session goes on under what this request asks:
 				// in the same process where the CLI takes the change,
 				// else in a new one on the same session.
-				restart, _ := c.adopt(ctx, want, systemPrompt(m.o, req.Instructions))
+				restart, _ := c.adopt(ctx, want, systemPrompt(m.o, req.Instructions, fold))
 				restart = restart || (c.stale && len(c.pending) == 0)
 				if !restart {
 					return c, tail, nil
@@ -683,7 +684,7 @@ func (m *Model) acquire(ctx context.Context, req openresponses.Request, items []
 	if fold {
 		key = "" // nothing continues it
 	}
-	c := &conv{m: m, id: newUUID(), key: key, model: req.Model, instr: instr, effort: effort, set: want, pending: map[string]bool{}, cuts: map[int]string{}, stateDir: m.o.Dir}
+	c := &conv{m: m, id: newUUID(), key: key, model: req.Model, instr: instr, effort: effort, set: want, fold: fold, pending: map[string]bool{}, cuts: map[int]string{}, stateDir: m.o.Dir}
 	c.sessionID = newUUID()
 	sessionArgs := []string{"--session-id", c.sessionID}
 	if len(history) > 0 {
@@ -765,7 +766,7 @@ func (m *Model) launch(c *conv, req openresponses.Request, sessionArgs []string)
 		}
 	}
 	flags, env := c.set.flags()
-	p, err := start(m.o, c.id, append(slices.Clone(sessionArgs), flags...), req.Instructions, cfg, env)
+	p, err := start(m.o, c.id, append(slices.Clone(sessionArgs), flags...), systemPrompt(m.o, req.Instructions, c.fold), cfg, env)
 	if err != nil {
 		if c.bridge != nil {
 			c.bridge.close()

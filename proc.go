@@ -152,7 +152,7 @@ func start(o Options, id string, args []string, prompt string, mcpConfig []byte,
 		return nil, err
 	}
 	promptFile := filepath.Join(dir, "system-prompt.txt")
-	if err := os.WriteFile(promptFile, []byte(systemPrompt(o, prompt)), 0o600); err != nil {
+	if err := os.WriteFile(promptFile, []byte(prompt), 0o600); err != nil {
 		return nil, err
 	}
 	argv = append(argv, "--system-prompt-file", promptFile)
@@ -184,15 +184,26 @@ func start(o Options, id string, args []string, prompt string, mcpConfig []byte,
 	return p, nil
 }
 
-// systemPrompt is a request's instructions as the CLI is given them.
-// The CLI adds an environment block of its own to the conversation,
-// which names the provider's private directory as the working
-// directory; the instructions say what that block is.
-func systemPrompt(o Options, instructions string) string {
+// systemPrompt is the system prompt the CLI is given for a request: the
+// request's instructions and a note after them, or the note alone. The
+// CLI adds to the conversation an environment block of its own, which
+// names the provider's private directory as the working directory, and
+// reminders; the note says what the block is. A fold's note says too
+// that neither belongs in the summary, which the loop carries on as
+// part of the conversation.
+func systemPrompt(o Options, instructions string, fold bool) string {
+	where := "the instructions above"
 	if instructions == "" {
-		return ""
+		where = "the conversation"
 	}
-	return instructions + "\n\nA later \"# Environment\" block that names " + filepath.Join(o.Dir, "cwd") + " as the working directory describes the process that relays this conversation, not your session: your tools act where the instructions above and the tools themselves say."
+	note := "A later \"# Environment\" block that names " + filepath.Join(o.Dir, "cwd") + " as the working directory describes the process that relays this conversation, not your session: your tools act where " + where + " and the tools themselves say."
+	if fold {
+		note += " Neither that block nor any reminder that process adds is part of the conversation: leave them out of the summary."
+	}
+	if instructions == "" {
+		return note
+	}
+	return instructions + "\n\n" + note
 }
 
 // childEnv is the CLI's environment: this process's, less the host's

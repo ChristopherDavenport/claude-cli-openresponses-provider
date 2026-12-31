@@ -5,6 +5,19 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Fixed: after a compaction the model could take the provider's private
+  working directory for its own and run its commands there. A request
+  with no instructions, as a fold's summary request is, was given no
+  system prompt, so nothing said that the CLI's environment block is not
+  the session's. It is now given that note, and a fold's note also says
+  to leave the block and the CLI's reminders out of the summary, which
+  had carried them on as part of the conversation. The prompt of a
+  request with instructions is unchanged. A session whose instructions
+  are taken away now takes the note in the process it has, where the
+  process was started again.
+
 ## v0.0.10 - 2026-12-29
 
 - Fixed: a session broke for good when a request left out a tool an

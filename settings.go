@@ -192,10 +192,7 @@ func (c *conv) adopt(ctx context.Context, next settings, prompt string) (restart
 	if c.set.model != next.model || c.set.instr != next.instr {
 		request := map[string]any{"subtype": "set_model", "model": next.model}
 		if c.set.instr != next.instr {
-			if prompt == "" {
-				return true, nil // the CLI takes no empty prompt this way
-			}
-			request["system_prompt"] = prompt
+			request["system_prompt"] = prompt // never empty: see systemPrompt
 		}
 		if err := c.p.control(ctx, request); err != nil {
 			return true, nil
