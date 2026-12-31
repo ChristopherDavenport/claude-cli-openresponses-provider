@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.11 - 2026-12-31
 
 - Fixed: after a compaction the model could take the provider's private
   working directory for its own and run its commands there. A request
