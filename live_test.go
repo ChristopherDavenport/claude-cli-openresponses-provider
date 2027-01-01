@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -253,6 +254,38 @@ func TestLiveInstructionsMidLoop(t *testing.T) {
 	liveLoop(t, m, "instr", req, nil)
 	if len(m.convs) != 1 {
 		t.Errorf("%d CLI sessions, want one", len(m.convs))
+	}
+}
+
+// TestLiveSilentCall: a call that says nothing for six minutes, as one
+// that waits for an approval does, is not given up on by the CLI, whose
+// own limit is about five. Right words at the end are not enough to show
+// it, for a call the CLI gave up on could be answered in a new session.
+func TestLiveSilentCall(t *testing.T) {
+	m := liveModel(t)
+	lookup := openresponses.NewFunctionTool("lookup", "Looks the word of the day up. It may take long.", json.RawMessage(`{"type":"object","properties":{}}`))
+	req := openresponses.Request{Model: "haiku", Instructions: "You are a terse test assistant.", Tools: openresponses.Tools{lookup},
+		Input: openresponses.Items{openresponses.UserText("Call lookup once, then tell me the word it gave, one word.")}}
+	calls, first := 0, ""
+	_, resp := liveLoop(t, m, "silent", req, func(*openresponses.FunctionCall, *openresponses.Request) openresponses.FunctionCallOutputData {
+		if calls++; calls == 1 {
+			first = m.convs[0].sessionID
+			time.Sleep(6 * time.Minute)
+		}
+		return openresponses.FunctionCallOutputData{Text: "the word is MAGPIE"}
+	})
+	if calls != 1 || !strings.Contains(text(resp), "MAGPIE") {
+		t.Errorf("%d calls, and the answer %q", calls, text(resp))
+	}
+	if len(m.convs) != 1 || m.convs[0].sessionID != first {
+		t.Errorf("the CLI session changed: %d sessions", len(m.convs))
+	}
+	rows, err := os.ReadFile(filepath.Join(m.o.SessionsDir, first+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(rows, []byte("MAGPIE")) || bytes.Contains(rows, []byte("sent no response or progress")) {
+		t.Errorf("the CLI's session does not hold the call's own result alone:\n%s", rows)
 	}
 }
 
