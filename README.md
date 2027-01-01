@@ -164,6 +164,12 @@ Anthropic names as your product's or feature's name.
   CLI has answered that there is no such tool. So a loop should refuse a
   tool its request did not offer. The session goes on in a new process,
   without the tool, when it waits on no call.
+- **A silent call has a limit of its own.** The CLI (seen on 2.1.358)
+  gives up on a tool call whose server has sent nothing for about five
+  minutes, as one that waits for an approval does, and tells the model
+  that its outcome is unknown. The provider turns that limit off with
+  `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`, as the CLI's own message says
+  to. A CLI that does not read the variable keeps its limit.
 - **Tested against** `claude` 2.1.337. `docs/probe` holds the scripts
   that found the behaviour above; rerun them against a new CLI version.
 

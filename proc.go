@@ -232,8 +232,12 @@ func childEnv(o Options) []string {
 		env = append(env, kv)
 	}
 	// A held call waits for the user's approval and the tool's run, so
-	// the CLI's own limit on a tool call must not be the shorter.
-	env = append(env, "MCP_TOOL_TIMEOUT=86400000")
+	// the CLI's own limits on a tool call must not be the shorter. There
+	// are two: one on the whole call, and one on how long a server may
+	// send nothing, some five minutes unless it is set, where 0 is none.
+	// A call given up on here is not withdrawn: it still waits, and may
+	// run after the model was told that its outcome is unknown.
+	env = append(env, "MCP_TOOL_TIMEOUT=86400000", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0")
 	// The model is to have the session's tools and no other. With no
 	// built-in tools the CLI still adds two entries to each request: a
 	// placeholder that keeps its deferred tool loading on, and the

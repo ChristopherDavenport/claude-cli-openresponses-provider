@@ -5,6 +5,16 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
+## Unreleased
+
+- Fixed: a tool call that waited more than about five minutes, for the
+  person's approval or for a tool that says nothing as it runs, was given
+  up on by the CLI ("sent no response or progress for 310s; aborting").
+  The model was told that its outcome was unknown, while the call still
+  waited and could run later. The CLI's limit on a silent call
+  (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`) is now off, as its limit on a
+  whole call was already a day.
+
 ## v0.0.11 - 2026-12-31
 
 - Fixed: after a compaction the model could take the provider's private
