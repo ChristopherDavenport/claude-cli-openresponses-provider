@@ -832,7 +832,7 @@ func TestChildEnvKeepsSignIn(t *testing.T) {
 		},
 		Scrub: []string{"SECRET"},
 	})
-	want := []string{"PATH=/bin", "ANTHROPIC_API_KEY=k", "ANTHROPIC_BASE_URL=u", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CONFIG_DIR=/c", "HOME=/h", "MCP_TOOL_TIMEOUT=86400000", "ENABLE_TOOL_SEARCH=false", "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1", "DISABLE_AUTO_COMPACT=1"}
+	want := []string{"PATH=/bin", "ANTHROPIC_API_KEY=k", "ANTHROPIC_BASE_URL=u", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CONFIG_DIR=/c", "HOME=/h", "MCP_TOOL_TIMEOUT=86400000", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0", "ENABLE_TOOL_SEARCH=false", "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1", "DISABLE_AUTO_COMPACT=1"}
 	if !slices.Equal(env, want) {
 		t.Errorf("env = %v, want %v", env, want)
 	}
