@@ -5,7 +5,7 @@ All user-visible changes to this library. The format follows
 uses [Semantic Versioning](https://semver.org/); before v1.0.0 minor
 versions may break the API.
 
-## Unreleased
+## v0.0.12 - 2027-01-01
 
 - Fixed: a tool call that waited more than about five minutes, for the
   person's approval or for a tool that says nothing as it runs, was given
